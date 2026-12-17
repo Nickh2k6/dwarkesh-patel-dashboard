@@ -1,0 +1,56 @@
+name: Deploy PWA to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate PWA icons
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import pathlib
+          pathlib.Path("icons").mkdir(exist_ok=True)
+          def icon(size, path, maskable=False):
+              img = Image.new("RGB", (size, size), (26, 86, 219))
+              d = ImageDraw.Draw(img)
+              pad = size * (0.22 if maskable else 0.16)
+              base = size - pad
+              heights = [0.32, 0.55, 0.42, 0.78]
+              bw = (size - 2 * pad) / (len(heights) * 1.6)
+              x = pad
+              for h in heights:
+                  top = base - h * (size - 2 * pad)
+                  d.rounded_rectangle([x, top, x + bw, base], radius=bw * 0.25, fill=(255, 255, 255))
+                  x += bw * 1.6
+              img.save(path, "PNG")
+          icon(192, "icons/icon-192.png")
+          icon(512, "icons/icon-512.png")
+          icon(512, "icons/icon-maskable-512.png", maskable=True)
+          PY
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
